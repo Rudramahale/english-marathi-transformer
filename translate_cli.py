@@ -1,16 +1,12 @@
-"""Simple command-line interface for the English -> Marathi encoder-decoder.
-
-Run:
-    .venv\\Scripts\\python.exe translate_cli.py
-
-Requires model.pt produced by the training cell in transformer.ipynb.
-Type 'quit' to exit.
-"""
-
+import argparse
 import math
+import queue
 import re
+import threading
+import tkinter as tk
 from collections import Counter
 from pathlib import Path
+from tkinter import ttk
 
 import sentencepiece as spm
 import torch
@@ -25,10 +21,10 @@ UNK_IDX, BOS_IDX, EOS_IDX, PAD_IDX = 0, 1, 2, 3
 MAX_LEN = 64
 BEAM_SIZE = 5
 LENGTH_PENALTY = 0.7
-MIN_CONFIDENCE = 0.35          # raise this to be stricter, lower it to accept more
-REPETITION_PENALTY = 1.5       # penalise tokens already generated
-MAX_SAME_TOKEN = 2             # hard cap on repeating the same token
-NO_REPEAT_NGRAM = 3            # ban repeated 3-token sequences
+MIN_CONFIDENCE = 0.35          
+REPETITION_PENALTY = 1.5       
+MAX_SAME_TOKEN = 2             
+NO_REPEAT_NGRAM = 3            
 
 EMB_DIM = 256
 ENC_HID_DIM = 512
@@ -36,8 +32,6 @@ DEC_HID_DIM = 512
 ATTN_DIM = 256
 DROPOUT = 0.2
 
-
-# Architecture must match cell 6 of transformer.ipynb.
 class Encoder(nn.Module):
     def __init__(self, vocab_size, emb_dim, hid_dim, dropout):
         super().__init__()
@@ -193,9 +187,85 @@ def translate(text, model, en_tok, mr_tok, device):
     return mr_tok.decode(body), confidence
 
 
-def main():
-    model, en_tok, mr_tok, device = load_model()
-    print(f"Model loaded on {device}. Type 'quit' to exit.")
+def run_gui(model, en_tok, mr_tok, device):
+    root = tk.Tk()
+    root.title("English -> Marathi Translator")
+    root.geometry("620x420")
+
+    ttk.Label(root, text="Enter English text:", font=("Segoe UI", 10, "bold")).pack(
+        anchor="w", padx=12, pady=(12, 4))
+
+    input_box = tk.Text(root, height=4, wrap="word", font=("Segoe UI", 11))
+    input_box.pack(fill="both", padx=12, pady=(0, 8))
+    input_box.focus_set()
+
+    button_frame = ttk.Frame(root)
+    button_frame.pack(fill="x", padx=12)
+
+    status = ttk.Label(root, text=f"Confidence threshold: {MIN_CONFIDENCE:.2f}", foreground="gray")
+    status.pack(anchor="w", padx=12, pady=(8, 2))
+
+    out_frame = ttk.LabelFrame(root, text="Marathi translation")
+    out_frame.pack(fill="both", expand=True, padx=12, pady=(4, 12))
+    output_box = tk.Text(out_frame, height=6, wrap="word", font=("Segoe UI", 11))
+    output_box.pack(fill="both", expand=True, padx=6, pady=6)
+    output_box.configure(state="disabled")
+
+    results = queue.Queue()
+
+    def set_output(text, color):
+        output_box.configure(state="normal")
+        output_box.delete("1.0", "end")
+        output_box.insert("1.0", text)
+        output_box.configure(state="disabled")
+        status.configure(foreground=color)
+
+    def worker(text):
+        normalized = normalize_input(text)
+        translation, confidence = translate(normalized, model, en_tok, mr_tok, device)
+        results.put((text, normalized, translation, confidence))
+
+    def poll():
+        try:
+            original, normalized, translation, confidence = results.get_nowait()
+        except queue.Empty:
+            root.after(100, poll)
+            return
+        note = "" if normalized == original else f"(interpreted as: {normalized}) "
+        if translation is None or confidence < MIN_CONFIDENCE:
+            set_output("Unable to translate (confidence too low).", "#b00020")
+            status.configure(text=f"{note}Confidence {confidence:.3f} - below threshold")
+        else:
+            set_output(clean_output(translation), "#006400")
+            status.configure(text=f"{note}Confidence {confidence:.3f}")
+        translate_btn.configure(state="normal")
+
+    def on_translate():
+        text = input_box.get("1.0", "end").strip()
+        if not text:
+            return
+        translate_btn.configure(state="disabled")
+        status.configure(text="Translating...", foreground="blue")
+        threading.Thread(target=worker, args=(text,), daemon=True).start()
+        root.after(100, poll)
+
+    def on_clear():
+        input_box.delete("1.0", "end")
+        set_output("", "gray")
+        status.configure(text=f"Confidence threshold: {MIN_CONFIDENCE:.2f}", foreground="gray")
+        input_box.focus_set()
+
+    translate_btn = ttk.Button(button_frame, text="Translate", command=on_translate)
+    translate_btn.pack(side="left")
+    ttk.Button(button_frame, text="Clear", command=on_clear).pack(side="left", padx=(6, 0))
+    ttk.Label(button_frame, text="Ctrl+Enter = translate").pack(side="right")
+    root.bind("<Control-Return>", lambda event: on_translate())
+
+    root.mainloop()
+
+
+def run_cli(model, en_tok, mr_tok, device):
+    print("Type 'quit' to exit.")
     print(f"Confidence threshold: {MIN_CONFIDENCE:.2f}\n")
 
     while True:
@@ -215,6 +285,19 @@ def main():
         else:
             print(f"Translation: {clean_output(translation)}")
         print(f"Confidence: {confidence:.3f}\n")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="English -> Marathi translator")
+    parser.add_argument("--cli", action="store_true", help="use terminal mode instead of the GUI")
+    args = parser.parse_args()
+
+    model, en_tok, mr_tok, device = load_model()
+    print(f"Model loaded on {device}. Confidence threshold: {MIN_CONFIDENCE:.2f}")
+    if args.cli:
+        run_cli(model, en_tok, mr_tok, device)
+    else:
+        run_gui(model, en_tok, mr_tok, device)
 
 
 if __name__ == "__main__":

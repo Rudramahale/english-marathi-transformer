@@ -1,0 +1,122 @@
+================================================================
+HOW TO RUN - English to Marathi Translator (FIRST TIME SETUP)
+================================================================
+
+You need: Windows, Python 3.12, and an internet connection.
+Project folder: D:\English-marathi_lstm Transformer
+
+
+STEP 1 - Open a terminal in the project folder
+  Open File Explorer, go to: D:\English-marathi_lstm Transformer
+  Click the address bar, type: cmd   and press Enter.
+  Or open PowerShell and run:
+      cd "D:\English-marathi_lstm Transformer"
+
+
+STEP 2 - Check your Python version
+      python --version
+  It must show Python 3.12.x.
+  If not, install Python 3.12 from python.org and tick
+  "Add Python to PATH" during installation.
+
+
+STEP 3 - Create the virtual environment
+  Option A (recommended - uses uv):
+      uv venv --python 3.12
+
+  Option B (plain Python):
+      python -m venv .venv
+
+  If a .venv folder already exists, skip this step.
+
+
+STEP 4 - Activate the environment
+  PowerShell:
+      Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+      .\.venv\Scripts\Activate.ps1
+
+  Command Prompt:
+      .venv\Scripts\activate.bat
+
+  You should see (.venv) at the beginning of the prompt.
+  Keep this terminal open for the steps below.
+
+
+STEP 5 - Install the packages
+  Option A (recommended):
+      uv sync
+      uv pip install jupyterlab
+
+  Option B (plain Python):
+      python -m pip install --upgrade pip
+      pip install -r requirements.txt
+      pip install torch torchvision --index-url https://download.pytorch.org/whl/cu126
+      pip install jupyterlab
+
+  If a file is locked, close Jupyter / VS Code first, then try again.
+
+
+STEP 6 - Open the notebook
+      jupyter lab
+  A browser window opens. Double-click transformer.ipynb in the file list.
+  If asked to choose a kernel, select Python 3.12 (.venv).
+
+  Alternative (VS Code): open the project folder, press Ctrl+Shift+P,
+  choose "Python: Select Interpreter", pick the .venv interpreter,
+  then open transformer.ipynb.
+
+
+STEP 7 - Run the notebook
+  Starting completely fresh:
+      Kernel > Restart Kernel and Run All Cells
+      (this retrains the tokenizers too)
+
+  If tokenizer files already exist, just run cells 5, 6, 7, 8 in order.
+
+  Cell 7 trains the model and writes model.pt.
+  It takes about 3-4 minutes per epoch on a GPU
+  (up to 12 epochs by default, roughly 40 minutes total).
+  Do not close the tab while it is running.
+
+
+STEP 8 - Translate
+  In the SAME activated terminal:
+      python translate_cli.py
+
+  A window opens. Type English text in the top box, then click
+  Translate (or press Ctrl+Enter). The Marathi translation and its
+  confidence score appear in the lower box. Click Clear to start again.
+  Close the window to exit.
+
+  Example inputs:
+      Help me.
+      I want to live.
+      What is your name?
+
+  If the answer is unreliable you will see:
+      Unable to translate (confidence too low).
+
+  To use terminal mode instead:
+      python translate_cli.py --cli
+  Then type sentences and press Enter; type quit to exit.
+
+
+STEP 9 - Stop everything
+  In the translator: type quit
+  In the terminal:   type deactivate
+  In Jupyter Lab:    File > Shut Down
+
+
+TROUBLESHOOTING
+  - "model.pt not found"          -> run cell 7 of the notebook first.
+  - "Tokenizer files missing"     -> run cells 1-4 of the notebook.
+  - Notebook changes not visible  -> close the tab WITHOUT saving and
+                                     reopen the file, or in VS Code use
+                                     "File: Revert File".
+  - PowerShell blocks activation  -> repeat the Set-ExecutionPolicy line
+                                     from Step 4 in the same terminal.
+  - "file is being used by        -> close Jupyter / VS Code, then run
+    another process"                 uv sync again.
+  - No GPU available              -> training still works on CPU but is slower.
+
+================================================================
